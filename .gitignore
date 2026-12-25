@@ -1,0 +1,74 @@
+# Idle Master Extended Modern - .gitignore
+# Stack: C# / .NET Framework 4.8 - WinForms - WebView2 - embedded WebAssets
+# NOTE: Dependencies/*.dll (Steamworks.NET, steam_api64) are intentionally tracked.
+
+## Build results
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+publish/
+packages/
+TestResults/
+AppPackages/
+BundleArtifacts/
+*.cache
+*.Cache
+*.ilk
+*.obj
+*.pch
+*.pdb
+*.tmp
+*.rsp
+*.sbr
+*.meta
+*.tlb
+*.tli
+*.tlh
+*_i.c
+*_p.c
+*.vspscc
+*.dotCover
+.builds
+
+## Visual Studio / IDE
+.vs/
+*.suo
+*.user
+*.sln.docstates
+*.gpState
+_UpgradeReport_Files/
+Backup*/
+UpgradeLog*.XML
+UpgradeLog*.htm
+ipch/
+*.aps
+*.ncb
+*.opensdf
+*.sdf
+*.psess
+*.vsp
+
+## Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+## Logs and local runtime data (the app writes these to LocalAppData, never here)
+*.log
+
+## Secrets / environment (the app reads no env vars today; template kept ready)
+.env
+.env.*
+!.env.example
+*.pfx
+*.pkey
+*.snk
+*.pem
+
+## Editor / OS extras
+.idea/
+*.swp
+*~
+.DS_Store
