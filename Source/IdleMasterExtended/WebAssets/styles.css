@@ -883,6 +883,46 @@ html[data-theme="light"] #btn-theme .icon-moon { opacity: 1; transform: rotate(0
 
 .idle-badge .idle-time:empty { display: none; }
 
+/* "Updating" ring while a library re-scan runs — manual refresh or the
+   automatic reload — so cards and artwork stay visible instead of being
+   swapped for the loading skeleton: bottom-right corner of the card in
+   the size views (scaled with each card size), inline right before the
+   playtime chip in the list view. */
+.refresh-ring {
+  display: none;
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: rgba(20, 30, 12, 0.72);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-top-color: rgba(255, 255, 255, 0.95);
+  z-index: 4;
+  pointer-events: none;
+}
+.grid.refreshing .card .refresh-ring { display: block; animation: ring-spin 0.8s linear infinite; }
+/* The ring scales with the card size of each view mode — 50% larger
+   than the base sizes, per user request. */
+.grid.view-sm .refresh-ring { width: 18px; height: 18px; }
+.grid.view-md .refresh-ring { width: 24px; height: 24px; }
+.grid.view-lg .refresh-ring { width: 30px; height: 30px; }
+.grid.view-xl .refresh-ring { width: 36px; height: 36px; }
+/* List view: the ring joins the chips row (a flex item centred on the
+   row) instead of floating over the card corner. Its 24px diameter
+   matches the playtime chip's height (11.5px font + 4px padding ×2 +
+   1px border ×2) so both read as symmetrical marks on the row. */
+.grid.view-list .refresh-ring {
+  position: static;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  align-self: center;
+}
+@keyframes ring-spin { to { transform: rotate(360deg); } }
+
 /* Card body */
 .card-body {
   padding: 12px 14px 14px;

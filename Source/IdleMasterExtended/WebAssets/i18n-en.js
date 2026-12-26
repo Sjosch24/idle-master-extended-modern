@@ -51,6 +51,7 @@ IME_I18N.register("en", {
   "toolbar.start": "Start idling",
   "toolbar.startN": "Start idling ({n})",
   "toolbar.stop": "Stop idling",
+  "toolbar.skip": "Skip game",
   /* View modes */
   "view.modeAria": "Card size and layout",
   "view.small": "Small cards",
@@ -198,6 +199,7 @@ IME_I18N.register("en", {
   "toast.idlingStarted.many": "Idling {n} games\u2026",
   "toast.nothingToIdle": "Nothing to idle \u2014 none of the selected games have card drops left.",
   "toast.idlingStopped": "Idling stopped.",
+  "toast.gameSkipped": "Skipped: {name} — moving to the next game.",
   "toast.gameDropsCollected": "{name}: all card drops collected",
   "toast.idlingComplete": "Idling complete \u2014 no card drops left for the selected games.",
   "toast.shutdownArmed": "Idling complete \u2014 Windows will shut down in 5 minutes unless you cancel.",

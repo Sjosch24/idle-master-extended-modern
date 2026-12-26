@@ -428,7 +428,14 @@ namespace IdleMasterExtended
         public async Task RefreshAsync()
         {
             await RefreshAuthStateAsync();
-            if (signedIn) await LoadGamesAsync();
+            if (signedIn)
+            {
+                await LoadGamesAsync();
+                // A manual re-scan can reveal that an idling game just
+                // collected its last drops while its process was still
+                // running — kill exactly those completed idlers.
+                await SweepCompletedIdlersAsync();
+            }
             else
             {
                 games.Clear();
@@ -472,6 +479,56 @@ namespace IdleMasterExtended
                 loading = false;
                 PushState();
             }
+        }
+
+        /// <summary>
+        /// Manual-refresh sweep: the re-scan can reveal that an idling game
+        /// collected its last drops while its process was still running. Kill
+        /// exactly those completed idlers (never the ones with drops left) and
+        /// continue the session the same way CheckDropsAsync does after a game
+        /// finishes: toast + stats, solo pacing when the whole session was one
+        /// game, queue continuation otherwise. The automatic loads (startup,
+        /// fast-cycle boundary, completion) do not call this — the original
+        /// only discovers finished games at each game's clock expiry.
+        /// </summary>
+        private async Task SweepCompletedIdlersAsync()
+        {
+            if (disposed || !idling || checkBusy || fastCycleBusy) return;
+
+            int batchAtEntry = idleAppIds.Count;
+            var finished = new List<string>();
+            foreach (var appId in idleAppIds.ToList())
+            {
+                var badge = ResolveBadge(appId);
+                // Only games that completed: exactly zero drops left.
+                if (badge == null || badge.RemainingCard != 0) continue;
+                StopIdleApp(appId);
+                finished.Add(string.IsNullOrWhiteSpace(badge.Name) ? "App " + appId : badge.Name);
+            }
+
+            if (finished.Count == 0) return;
+
+            foreach (var name in finished)
+                Toast("success", "toast.gameDropsCollected", new { name = name },
+                    name + ": all card drops collected");
+
+            try { statistics.checkCardRemaining((uint)CardsRemaining()); }
+            catch (Exception ex) { Logger.Exception(ex, "WebBackend -> SweepCompletedIdlersAsync -> checkCardRemaining"); }
+
+            if (idleAppIds.Count == 0)
+            {
+                // Solo pacing, mirroring CheckDropsAsync and the original NextIdle.
+                if (batchAtEntry == 1 && queueActive)
+                {
+                    await Task.Delay(new Random().Next(3, 9) * 1000);
+                    if (disposed || !idling) return;
+                }
+
+                await ContinueOrCompleteIdlingAsync(finished);
+                return;
+            }
+
+            PushState();
         }
 
         /// <summary>
@@ -1050,6 +1107,46 @@ namespace IdleMasterExtended
             PushState();
         }
 
+        /// <summary>
+        /// SKIP GAME — a port of the original btnSkip_Click: stop, drop the
+        /// current game from the queue and StartIdle() again right away (no
+        /// NextIdle pause). With two or more games idling the original
+        /// removes nothing (CurrentBadge is null) and simply restarts the
+        /// batch; the fork mirrors that. The button is hidden in fast mode,
+        /// as in the original ShowInterruptiveButtons.
+        /// </summary>
+        private async Task SkipCurrentGameAsync()
+        {
+            if (disposed || !idling || fastCycleBusy) return;
+
+            string soloName = null;
+            if (idleAppIds.Count == 1)
+            {
+                int soloId = idleAppIds[0];
+                var solo = ResolveBadge(soloId);
+                soloName = solo != null && !string.IsNullOrWhiteSpace(solo.Name)
+                    ? solo.Name
+                    : "App " + soloId;
+                idleQueue.Remove(soloId);   // original: AllBadges.RemoveAll(current)
+            }
+
+            StopAllIdleApps();
+
+            if (StartIdleBatch() > 0)
+            {
+                PushIdleTimers();
+                PushState();
+                if (soloName != null)
+                    Toast("info", "toast.gameSkipped", new { name = soloName },
+                        "Skipped: " + soloName + " — moving to the next game.");
+                return;
+            }
+
+            // Nothing left to start: complete the session like the original
+            // does after skipping the last game.
+            await ContinueOrCompleteIdlingAsync(new List<string>());
+        }
+
         private void StopIdleApp(int appId)
         {
             Process process;
@@ -1122,8 +1219,13 @@ namespace IdleMasterExtended
                     // Only an exact zero ends the game.
                     if (badge.RemainingCard == 0)
                     {
+                        // A manual-refresh sweep may have killed this idler a
+                        // moment ago (it already toasted): only announce and
+                        // count games we are the ones stopping.
+                        bool wasIdling = idleAppIds.Contains(appId);
                         StopIdleApp(appId);
-                        finished.Add(string.IsNullOrWhiteSpace(badge.Name) ? "App " + appId : badge.Name);
+                        if (wasIdling)
+                            finished.Add(string.IsNullOrWhiteSpace(badge.Name) ? "App " + appId : badge.Name);
                     }
                     else
                     {
@@ -1402,6 +1504,10 @@ namespace IdleMasterExtended
 
                     case "stopIdling":
                         StopIdling();
+                        break;
+
+                    case "skipGame":
+                        _ = SkipCurrentGameAsync();
                         break;
 
                     case "refresh":
@@ -1689,6 +1795,7 @@ namespace IdleMasterExtended
                     showUsername = Settings.Default.showUsername,
                     steamRunning = lastSteamRunning,
                     idling,
+                    fastMode = Settings.Default.fastMode,
                     loading,
                     games = gamesJson,
                     favorites = Settings.Default.favorites.Cast<string>().ToList(),

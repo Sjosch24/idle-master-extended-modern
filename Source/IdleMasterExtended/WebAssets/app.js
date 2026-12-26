@@ -78,6 +78,7 @@ const els = {
   btnRefresh: $("btn-refresh"),
   btnStart: $("btn-start"),
   btnStop: $("btn-stop"),
+  btnSkip: $("btn-skip"),
   btnEmptyRefresh: $("btn-empty-refresh"),
   tabGames: $("tab-games"),
   tabFavorites: $("tab-favorites"),
@@ -278,6 +279,14 @@ function buildCard(game) {
   idleBadge.innerHTML = '<span class="dot dot-green"></span>' + IME_I18N.t("card.idle") + '<span class="idle-time"></span>';
   idleBadge.title = IME_I18N.t("card.idleTip");
 
+  // "Updating" ring: bottom-right corner of the card in the size views
+  // (absolute over the card), inline right before the playtime chip in
+  // the list view — shown by the .grid.refreshing class while a library
+  // re-scan runs. Lives in the chips row so the list layout can flow it
+  // inline; in the size views it is positioned against the card.
+  const ring = document.createElement("div");
+  ring.className = "refresh-ring";
+
   media.appendChild(fallback);
   media.appendChild(img);
   media.appendChild(check);
@@ -296,6 +305,9 @@ function buildCard(game) {
   chips.innerHTML =
     `<span class="chip chip-hours">${SVG_CLOCK}<span class="chip-text"></span></span>` +
     `<span class="chip chip-remaining">${SVG_CARDS}<span class="chip-text"></span></span>`;
+  // First inline element of the chips row: right before the playtime
+  // chip in the list view, out of flow (absolute) in the size views.
+  chips.insertBefore(ring, chips.firstElementChild);
 
   body.appendChild(title);
   body.appendChild(chips);
@@ -668,8 +680,13 @@ function updateToolbar() {
       ? IME_I18N.t("toolbar.startN", { n: selectedWithDrops })
       : IME_I18N.t("toolbar.start"));
 
+  // Skip-game button, mirroring the original ShowInterruptiveButtons:
+  // hidden in fast mode, as in the original. (A pause button was added
+  // and then removed at user request — stop already covers that
+  // function.)
   els.btnStop.classList.toggle("hidden", !state.idling);
   els.btnStart.classList.toggle("hidden", state.idling);
+  els.btnSkip.classList.toggle("hidden", !(state.idling && !state.fastMode));
 }
 
 /* ---------- Overlays / global state ---------- */
@@ -700,9 +717,13 @@ function updateView(prev) {
     els.userPill.classList.add("hidden");
   }
 
-  // Loading skeleton vs grid vs empty (per active view)
-  els.skeleton.classList.toggle("hidden", !state.loading);
-  if (state.loading && els.skeleton.childElementCount === 0) {
+  // Loading skeleton vs grid vs empty (per active view). The skeleton is
+  // only for the very first load: a re-scan over an already populated
+  // grid keeps the cards and their artwork on screen and marks every
+  // card as updating instead of swapping the grid out.
+  const hasCards = cards.size > 0;
+  els.skeleton.classList.toggle("hidden", !state.loading || hasCards);
+  if (state.loading && !hasCards && els.skeleton.childElementCount === 0) {
     // The skeleton grid is built lazily — the CSS is already in place.
     for (let i = 0; i < 12; i++) {
       const sk = document.createElement("div");
@@ -714,8 +735,9 @@ function updateView(prev) {
     }
   }
   const visible = visibleGames();
-  const showGrid = state.signedIn && !state.loading && visible.length > 0;
+  const showGrid = state.signedIn && visible.length > 0;
   els.grid.classList.toggle("hidden", !showGrid);
+  els.grid.classList.toggle("refreshing", state.loading && visible.length > 0);
   const showEmpty = state.signedIn && !state.loading && visible.length === 0;
   els.empty.classList.toggle("hidden", !showEmpty);
 
@@ -835,6 +857,7 @@ function onState(msg) {
   state.signedIn = !!msg.signedIn;
   state.steamRunning = !!msg.steamRunning;
   state.idling = !!msg.idling;
+  state.fastMode = !!msg.fastMode;
   state.loading = !!msg.loading;
   state.username = msg.username || "";
   state.showUsername = msg.showUsername !== false;
@@ -900,6 +923,10 @@ els.btnStart.addEventListener("click", () => {
 
 els.btnStop.addEventListener("click", () => {
   bridge.send("stopIdling");
+});
+
+els.btnSkip.addEventListener("click", () => {
+  bridge.send("skipGame");
 });
 
 function refresh() {
